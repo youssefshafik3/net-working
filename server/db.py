@@ -1,5 +1,19 @@
 
+from typing import Optional
+from dataclasses import dataclass
 
+
+@dataclass(frozen=True)
+class StoredMessage:
+    """Internal representation of a persisted message row (uses JSON field names)."""
+    seq: int
+    id: str          # Stored as `msg_id` in SQL Server
+    sender: int
+    sender_name: str
+    kind: str        # "dm" or "group"
+    target: int
+    text: str        # Stored as `body` in SQL Server
+    ts: int
 
 @dataclass(frozen=True)
 class InsertMessageResult:
