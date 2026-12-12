@@ -40,36 +40,30 @@ def insert_message(
     target: int,
     text: str,
     ts: int,
-    conn: Optional[pyodbc.Connection] = None,
+    conn: Optional[sqlite3.Connection] = None,
 ) -> InsertMessageResult:
-        db = conn or get_conn()
-        cursor = db.cursor()
-        try:
-            cursor.execute(
-                """
-                INSERT INTO messages (msg_id, sender, kind, target, body, ts)
-                OUTPUT INSERTED.seq
-                VALUES (?, ?, ?, ?, ?, ?)
-                """,
-                (msg_id, sender, kind, target, text, ts),
-            )
-            seq = int(cursor.fetchone()[0])
-            db.commit()
-            return InsertMessageResult(is_new=True, seq=seq)
-        except pyodbc.IntegrityError:
-            db.rollback()
-            # Verify the IntegrityError came from UNIQUE (sender, msg_id) rather
-            # than a foreign key or CHECK constraint violation.
-            cursor.execute(
-                "SELECT seq FROM messages WHERE sender = ? AND msg_id = ?",
-                (sender, msg_id),
-            )
-            row = cursor.fetchone()
-            if row is not None:
-                return InsertMessageResult(is_new=False, seq=int(row[0]))
-            raise
-        finally:
-            cursor.close()
+    db = conn or get_conn()
+    try:
+        cursor = db.execute(
+            """
+            INSERT INTO messages (msg_id, sender, kind, target, body, ts)
+            VALUES (?, ?, ?, ?, ?, ?)
+            """,
+            (msg_id, sender, kind, target, text, ts),
+        )
+        db.commit()
+        return InsertMessageResult(is_new=True, seq=int(cursor.lastrowid))
+    except sqlite3.IntegrityError:
+        db.rollback()
+        # Verify the IntegrityError came from UNIQUE (sender, msg_id) rather
+        # than a foreign key or CHECK constraint violation.
+        row = db.execute(
+            "SELECT seq FROM messages WHERE sender = ? AND msg_id = ?",
+            (sender, msg_id),
+        ).fetchone()
+        if row is not None:
+            return InsertMessageResult(is_new=False, seq=int(row["seq"]))
+        raise
 
 # =============================================================================
 # MEMBER 3: functions for users, sessions, groups, group_members

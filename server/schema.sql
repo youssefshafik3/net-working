@@ -39,16 +39,16 @@ CREATE INDEX IF NOT EXISTS idx_group_members_user ON group_members(user_id);
 -- the combination of sender and msg_id should be unique ensuring that 
 -- there can never exist two rows with the same msg_id and sender
 
-IF OBJECT_ID('messages', 'U') IS NULL
-CREATE TABLE messages (
-    seq     INT            IDENTITY(1,1) PRIMARY KEY,
-    msg_id  VARCHAR(64)    NOT NULL,
-    sender  INT            NOT NULL,
-    kind    VARCHAR(10)    NOT NULL CHECK (kind IN ('dm', 'group')),
-    target  INT            NOT NULL,
-    body    NVARCHAR(2000) NOT NULL,
-    ts      BIGINT         NOT NULL,
+PRAGMA foreign_keys = ON;
+
+CREATE TABLE IF NOT EXISTS messages (
+    seq     INTEGER PRIMARY KEY AUTOINCREMENT,
+    msg_id  TEXT    NOT NULL,
+    sender  INTEGER NOT NULL,
+    kind    TEXT    NOT NULL CHECK (kind IN ('dm', 'group')),
+    target  INTEGER NOT NULL,
+    body    TEXT    NOT NULL,
+    ts      INTEGER NOT NULL,
     UNIQUE (sender, msg_id),
     FOREIGN KEY (sender) REFERENCES users(id)
 );
-GO
