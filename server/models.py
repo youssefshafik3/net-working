@@ -87,3 +87,21 @@ class UserSummary(BaseModel):
 class UsersListResponse(BaseModel):
     """Response body for GET /api/users"""
     users: list[UserSummary]
+
+# =============================================================================
+# MEMBER 3: Accounts & groups REST requests
+# =============================================================================
+
+class RegisterRequest(BaseModel):
+    username: str
+    password: str
+
+
+class LoginRequest(BaseModel):
+    username: str
+    password: str
+
+
+class CreateGroupRequest(BaseModel):
+    name: str
+    member_ids: list[int]
