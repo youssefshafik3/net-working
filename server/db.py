@@ -11,17 +11,17 @@ from contextlib import closing
 class StoredMessage:
     """Internal representation of a persisted message row (uses JSON field names)."""
     seq: int
-    id: str          # Stored as `msg_id` in SQL Server
+    id: str          # Stored as `msg_id` in SQLite
     sender: int
     sender_name: str
     kind: str        # "dm" or "group"
     target: int
-    text: str        # Stored as `body` in SQL Server
+    text: str        # Stored as `body` in SQLite
     ts: int
 
 @dataclass(frozen=True)
 class InsertMessageResult:
-    """Result of inserting a message into SQL Server."""
+    """Result of inserting a message into SQLite."""
     is_new: bool     # True if newly inserted; False if duplicate (sender, msg_id)
     seq: int         # Global server-assigned sequence number (new or existing)
 
@@ -42,7 +42,18 @@ def insert_message(
     ts: int,
     conn: Optional[sqlite3.Connection] = None,
 ) -> InsertMessageResult:
-    db = conn or get_conn()
+    if conn is None:
+            with closing(connect()) as db:
+                return insert_message(
+                msg_id=msg_id,
+                sender=sender,
+                kind=kind,
+                target=target,
+                text=text,
+                ts=ts,
+                conn=db,
+            )
+    db = conn
     try:
         cursor = db.execute(
             """
