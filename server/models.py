@@ -87,3 +87,45 @@ class UserSummary(BaseModel):
 class UsersListResponse(BaseModel):
     """Response body for GET /api/users"""
     users: list[UserSummary]
+
+# =============================================================================
+# MEMBER 2: Sync & Protocol B models
+# =============================================================================
+# Member 2: add sync / SSE models here.
+
+
+# =============================================================================
+# MEMBER 3: Accounts, users, and groups REST models
+# =============================================================================
+class RegisterRequest(BaseModel):
+    username: str
+    password: str
+class RegisterResponse(BaseModel):
+    user_id: int
+    username: str
+class LoginRequest(BaseModel):
+    username: str
+    password: str
+class LoginResponse(BaseModel):
+    token: str
+    user_id: int
+    username: str
+class UserSummary(BaseModel):
+    id: int
+    username: str
+    online: bool
+class UsersListResponse(BaseModel):
+    users: list[UserSummary]
+class CreateGroupRequest(BaseModel):
+    name: str
+    member_ids: list[int] = Field(default_factory=list)
+class CreateGroupResponse(BaseModel):
+    group_id: int
+    name: str
+    member_ids: list[int]
+class GroupSummary(BaseModel):
+    id: int
+    name: str
+    member_ids: list[int]
+class GroupsListResponse(BaseModel):
+    groups: list[GroupSummary]
