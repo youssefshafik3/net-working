@@ -8,6 +8,7 @@ from fastapi.staticfiles import StaticFiles
 import server.db as db
 import server.auth as auth
 import server.routes_http as routes_http
+import server.metrics as metrics
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 CLIENT_DIR = BASE_DIR / "client"
@@ -57,7 +58,8 @@ app.include_router(routes_http.router)
 
 # Member 1: WebSocket endpoint (/ws) -> add here when ready
 # Member 2: Protocol B SSE/HTTP router -> add here when ready
-# Member 4 / Metrics: /api/stats router -> add here when ready
+# Member 4 / Metrics: /api/stats router
+app.include_router(metrics.router)
 
 
 # =============================================================================
