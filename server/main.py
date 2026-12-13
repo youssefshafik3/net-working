@@ -4,11 +4,14 @@ from fastapi import FastAPI, Request, status
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
+from server.protocols import ws_json
+from server import routes_users
 
 import server.db as db
 import server.auth as auth
 import server.routes_http as routes_http
 import server.metrics as metrics
+
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 CLIENT_DIR = BASE_DIR / "client"
@@ -22,7 +25,6 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(title="Net-Working", lifespan=lifespan)
-
 
 # =============================================================================
 # Global Exception Handlers (Member 3: Contract Error Envelopes)
@@ -56,7 +58,10 @@ async def validation_error_handler(request: Request, exc: RequestValidationError
 # Member 3: Accounts, users, and groups REST endpoints
 app.include_router(routes_http.router)
 
-# Member 1: WebSocket endpoint (/ws) -> add here when ready
+# Member 1: Protocol A WebSocket (/ws) and GET /api/users
+app.include_router(ws_json.router)
+app.include_router(routes_users.router)
+
 # Member 2: Protocol B SSE/HTTP router -> add here when ready
 # Member 4 / Metrics: /api/stats router
 app.include_router(metrics.router)
