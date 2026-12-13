@@ -30,7 +30,7 @@ async def _writer_loop(websocket: WebSocket, conn: Connection) -> None:
             raw = json.dumps(frame, ensure_ascii=False)
             await websocket.send_text(raw)
             metrics.record_bytes_out(len(raw.encode("utf-8")))
-    except (WebSocketDisconnect, RuntimeError):
+    except Exception:
         # Socket closed while sending; reader cleanup will remove this connection.
         pass
 
