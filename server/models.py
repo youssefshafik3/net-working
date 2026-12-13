@@ -95,13 +95,32 @@ class UsersListResponse(BaseModel):
 class RegisterRequest(BaseModel):
     username: str
     password: str
-
-
+class RegisterResponse(BaseModel):
+    user_id: int
+    username: str
 class LoginRequest(BaseModel):
     username: str
     password: str
-
-
+class LoginResponse(BaseModel):
+    token: str
+    user_id: int
+    username: str
+class UserSummary(BaseModel):
+    id: int
+    username: str
+    online: bool
+class UsersListResponse(BaseModel):
+    users: list[UserSummary]
 class CreateGroupRequest(BaseModel):
     name: str
+    member_ids: list[int] = Field(default_factory=list)
+class CreateGroupResponse(BaseModel):
+    group_id: int
+    name: str
     member_ids: list[int]
+class GroupSummary(BaseModel):
+    id: int
+    name: str
+    member_ids: list[int]
+class GroupsListResponse(BaseModel):
+    groups: list[GroupSummary]
