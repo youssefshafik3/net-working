@@ -1,12 +1,29 @@
 """
-connection lifecycle and synchronisation
-This module owns three things, for both protocols (WebSocket and SSE): HELLO, REPLAY and CLEANUP
+server/sync.py -- connection lifecycle and synchronisation (Member 2).
+
+This module owns three things, for BOTH protocols (WebSocket and SSE):
+
+  1. HELLO     : read and validate the first frame of a connection and turn the
+                 token into a user (receive_hello, authenticate).
+  2. REPLAY    : register the connection and queue every message the phone
+                 missed, followed by `sync_done` (start_session).
+  3. CLEANUP   : remove exactly one connection when it ends (end_session).
+
+It contains no protocol-specific code (no WebSocket frames, no SSE text), so
+ws_json.py and sse_http.py both call the same functions. Frames are plain
+dicts placed in the connection's queue; each protocol's writer task turns
+them into bytes (JSON text frame for WS, `event:/id:/data:` lines for SSE).
+
 """
+
 import asyncio
 import json
 import logging
 
-from . import auth, db, metrics, registry
+from fastapi import WebSocketDisconnect
+
+from . import auth, db, metrics
+from .registry import registry
 from .config import HELLO_TIMEOUT_SEC
 
 log = logging.getLogger(__name__)
@@ -27,7 +44,10 @@ class SyncError(Exception):
         self.message = message
 
 
-#hello
+# --------------------------------------------------------------------------
+# 1. HELLO
+# --------------------------------------------------------------------------
+
 def _is_valid_seq(value) -> bool:
     """True for a non-negative integer. bool is excluded on purpose, because
     in Python True is an int and would otherwise sneak through as 1."""
@@ -107,7 +127,9 @@ def resolve_last_seq(url_value, last_event_id_header) -> int:
     return 0
 
 
-#register+replay
+# --------------------------------------------------------------------------
+# 2. REGISTER + REPLAY  (atomic: no await in this function)
+# --------------------------------------------------------------------------
 
 def start_session(user: dict, last_seq: int, protocol: str):
     """Register a connection and queue hello_ok, the replay, and sync_done.
@@ -122,22 +144,23 @@ def start_session(user: dict, last_seq: int, protocol: str):
     Returns the connection object. The caller MUST call end_session(conn) in
     a `finally` block.
     """
-    conn = registry.register(user["id"], protocol)
-    metrics.connection_opened(protocol)
+    conn = registry.add(user["id"], user["username"], protocol)
+    metrics.record_connect(protocol)
     try:
-        conn.queue.put_nowait(
-            {"type": "hello_ok", "user_id": user["id"], "username": user["username"]}
+        registry.enqueue(
+            conn,
+            {"type": "hello_ok", "user_id": user["id"], "username": user["username"]},
         )
 
         up_to = last_seq
         for row in db.messages_after(user["id"], last_seq):
-            conn.queue.put_nowait({"type": "deliver", **row})
+            registry.enqueue(conn, {"type": "deliver", **row})
             up_to = max(up_to, row["seq"])
 
         # up_to is the highest seq the replay covered, or last_seq if the
         # phone missed nothing. The browser moves its cursor to this value
         # when it sees sync_done (never earlier, never on an ack).
-        conn.queue.put_nowait({"type": "sync_done", "up_to": up_to})
+        registry.enqueue(conn, {"type": "sync_done", "up_to": up_to})
     except Exception:
         # A half-registered connection must not stay in the registry.
         end_session(conn)
@@ -148,7 +171,9 @@ def start_session(user: dict, last_seq: int, protocol: str):
     return conn
 
 
-#cleanup
+# --------------------------------------------------------------------------
+# 3. CLEANUP
+# --------------------------------------------------------------------------
 
 def end_session(conn) -> None:
     """Remove ONE connection. Safe to call more than once.
@@ -163,6 +188,50 @@ def end_session(conn) -> None:
     they are already committed in the database and will be replayed when the
     phone reconnects with its last_seq.
     """
-    if registry.unregister(conn):
-        metrics.connection_closed(conn.protocol)
+    if registry.remove(conn):
+        metrics.record_disconnect(conn.protocol)
         log.info("session ended: user=%s protocol=%s", conn.user_id, conn.protocol)
+
+
+# --------------------------------------------------------------------------
+# 4. WEBSOCKET ENTRY POINTS  (called by protocols/ws_json.py)
+# --------------------------------------------------------------------------
+# Thin wrappers that give ws_json.py two one-line calls. All real logic is in
+# the protocol-agnostic functions above; sse_http.py uses those directly.
+
+async def _reject(websocket, err: SyncError) -> None:
+    """Tell the phone what went wrong, then close. Used before any writer
+    task exists, so the error frame is sent directly on the socket."""
+    frame = {"type": "error", "code": err.code, "message": err.message}
+    try:
+        await websocket.send_text(json.dumps(frame, ensure_ascii=False))
+        await websocket.close(code=1008)          # 1008 = policy violation
+    except (WebSocketDisconnect, RuntimeError):
+        pass                                      # the phone is already gone
+
+
+async def handle_hello(websocket):
+    """Hello phase of Protocol A: validate, authenticate, register, replay.
+
+    Returns the registered connection, whose queue already holds hello_ok,
+    the missed messages and sync_done, or None if the connection was refused
+    or dropped (an error frame has already been sent when possible).
+    """
+    try:
+        hello = await receive_hello(websocket)
+        user = authenticate(hello["token"])
+        return start_session(user, hello["last_seq"], "ws")
+    except SyncError as err:
+        await _reject(websocket, err)
+    except WebSocketDisconnect:
+        pass                                      # left before saying hello
+    except Exception:
+        log.exception("unexpected failure during hello")
+        await _reject(websocket, SyncError("internal_error", "Server error"))
+    return None
+
+
+def handle_disconnect(conn) -> None:
+    """Remove one WebSocket connection. Same as end_session; this name is the
+    one ws_json.py calls from its `finally` block."""
+    end_session(conn)
