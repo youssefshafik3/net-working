@@ -28,9 +28,6 @@ router = APIRouter()
 SSE_SILENT_TIMEOUT_SEC = 8.0
 SSE_POLL_INTERVAL_SEC = 1.0
 
-# Track last heartbeat per SSE conn_id locally so registry.py needs no changes.
-_sse_last_seen: dict[str, float] = {}
-
 _SEND_ERROR_STATUS = {
     "bad_json": status.HTTP_400_BAD_REQUEST,
     "bad_message": status.HTTP_400_BAD_REQUEST,
@@ -52,25 +49,6 @@ def _error_response(status_code: int, code: str, message: str) -> JSONResponse:
 def _authenticate_bearer(authorization: Optional[str]) -> dict:
     """Validate Authorization: Bearer <token> via auth.get_current_user."""
     return auth.get_current_user(authorization)
-
-
-def _mark_sse_seen(conn_id: str) -> None:
-    _sse_last_seen[conn_id] = time.monotonic()
-
-
-def _remove_sse_seen(conn_id: str) -> None:
-    _sse_last_seen.pop(conn_id, None)
-
-
-def touch_user_sse(user_id: int) -> int:
-    """Refresh last_seen for all active SSE connections belonging to user_id."""
-    now = time.monotonic()
-    touched = 0
-    for conn in registry.get_user_connections(user_id):
-        if conn.protocol == "sse":
-            _sse_last_seen[conn.conn_id] = now
-            touched += 1
-    return touched
 
 
 def format_sse_event(frame: dict) -> str:
@@ -109,13 +87,12 @@ async def sse_events(
     async def event_generator():
         # Register + replay + sync_done synchronously before any await (critical invariant).
         conn = sync.start_session(user, cursor, "sse")
-        _mark_sse_seen(conn.conn_id)
         try:
             while True:
                 if await request.is_disconnected():
                     break
 
-                elapsed = time.monotonic() - _sse_last_seen.get(conn.conn_id, 0.0)
+                elapsed = time.monotonic() - conn.last_seen
                 remaining = SSE_SILENT_TIMEOUT_SEC - elapsed
                 if remaining <= 0:
                     break
@@ -126,7 +103,7 @@ async def sse_events(
                 except asyncio.TimeoutError:
                     if await request.is_disconnected():
                         break
-                    if time.monotonic() - _sse_last_seen.get(conn.conn_id, 0.0) >= SSE_SILENT_TIMEOUT_SEC:
+                    if time.monotonic() - conn.last_seen >= SSE_SILENT_TIMEOUT_SEC:
                         break
                     yield ": keepalive\n\n"
                     continue
@@ -140,7 +117,6 @@ async def sse_events(
         except asyncio.CancelledError:
             pass
         finally:
-            _remove_sse_seen(conn.conn_id)
             sync.end_session(conn)
 
     return StreamingResponse(
@@ -225,5 +201,5 @@ def sse_ping(authorization: Optional[str] = Header(default=None)):
     except auth.AuthError as exc:
         return _error_response(status.HTTP_401_UNAUTHORIZED, exc.code, exc.message)
 
-    touch_user_sse(current_user["id"])
+    registry.touch_user_sse(current_user["id"])
     return {"ok": True}

@@ -146,11 +146,9 @@ def clean_state(tmp_path, monkeypatch):
     monkeypatch.setattr(db, "DB_FILE_PATH", tmp_path / "chat.db")
     db.init_db()
     registry._by_user.clear()
-    sse_http._sse_last_seen.clear()
     metrics.reset_metrics()
     yield
     registry._by_user.clear()
-    sse_http._sse_last_seen.clear()
     metrics.reset_metrics()
 
 
@@ -224,7 +222,6 @@ def test_sse_events_streams_hello_replay_and_sync_done_and_prefers_last_event_id
 
     asyncio.run(run())
     assert metrics.get_snapshot()["active_connections"] == {"total": 0, "ws": 0, "sse": 0}
-    assert sse_http._sse_last_seen == {}
 
 
 def test_sse_send_ack_dedup_and_error_cases(people):
@@ -406,11 +403,14 @@ def test_sse_silent_timeout_drops_connection_and_ping_keeps_alive(people, monkey
             assert [e["event"] for e in initial] == ["hello_ok", "sync_done"]
             assert metrics.get_snapshot()["active_connections"]["sse"] == 1
 
-            # Calling POST /sse/ping (via sse_ping) keeps the stream open past 0.15s
+            # Calling POST /sse/ping (via sse_ping) refreshes conn.last_seen past 0.15s
+            conn = registry.get_user_connections(omar["id"])[0]
             for _ in range(3):
+                prev_seen = conn.last_seen
                 await asyncio.sleep(0.08)
                 res = sse_http.sse_ping(authorization=f"Bearer {omar['token']}")
                 assert res == {"ok": True}
+                assert conn.last_seen > prev_seen
                 assert metrics.get_snapshot()["active_connections"]["sse"] == 1
 
             # Stop pinging -> stream closes automatically after ~0.15s
@@ -418,6 +418,5 @@ def test_sse_silent_timeout_drops_connection_and_ping_keeps_alive(people, monkey
 
         assert metrics.get_snapshot()["active_connections"] == {"total": 0, "ws": 0, "sse": 0}
         assert not registry.is_online(omar["id"])
-        assert sse_http._sse_last_seen == {}
 
     asyncio.run(run())
