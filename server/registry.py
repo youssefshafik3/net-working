@@ -5,6 +5,7 @@ Each connection gets its own asyncio.Queue and writer task so a slow client
 doesn't block other clients, and frames on a socket never interleave.
 """
 
+import time
 import asyncio
 from dataclasses import dataclass, field
 from typing import Literal, Optional
@@ -21,6 +22,8 @@ class Connection:
     conn_id: str = field(default_factory=lambda: uuid4().hex)
     # Outgoing frames for this socket; None signals the writer task to stop.
     queue: asyncio.Queue[Optional[dict]] = field(default_factory=asyncio.Queue)
+    # Monotonic timestamp of the last heartbeat (used to time out silent SSE streams).
+    last_seen: float = field(default_factory=time.monotonic)
 
 
 class ConnectionRegistry:
@@ -67,6 +70,16 @@ class ConnectionRegistry:
     def enqueue(self, conn: Connection, payload: dict) -> None:
         # Non-blocking put so commit + enqueue stays atomic with no await in between.
         conn.queue.put_nowait(payload)
+
+    def touch_user_sse(self, user_id: int) -> int:
+            # Refresh last_seen on this user SSE streams when POST /sse/ping arrives.
+            now = time.monotonic()
+            updated = 0
+            for conn in self._by_user.get(user_id, ()):
+                if conn.protocol == "sse":
+                    conn.last_seen = now
+                    updated += 1
+            return updated
 
     def counts_by_protocol(self) -> dict[str, int]:
         ws_count = 0
