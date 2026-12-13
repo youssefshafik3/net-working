@@ -238,7 +238,7 @@ def get_group_members(group_id):
         group_members = cur.execute(GET_GROUP_MEMBERS_QUERY,[group_id]).fetchall()
     member_ids = [row["user_id"] for row in group_members]
     return member_ids
-# member 2
+# member 2:replay query
 _MESSAGES_AFTER_SQL = """
 SELECT m.seq        AS seq,
        m.msg_id     AS id,
@@ -261,8 +261,8 @@ ORDER BY m.seq ASC
 
 
 def messages_after(user_id: int, seq: int) -> list:
-    cur = get_conn().execute(
-        _MESSAGES_AFTER_SQL, (seq, user_id, user_id, user_id)
-    )
-    columns = [description[0] for description in cur.description]
-    return [dict(zip(columns, row)) for row in cur.fetchall()]
+    with closing(connect()) as con:
+        rows = con.execute(
+            _MESSAGES_AFTER_SQL, (seq, user_id, user_id, user_id)
+        ).fetchall()
+    return [dict(row) for row in rows]
