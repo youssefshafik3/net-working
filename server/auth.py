@@ -5,6 +5,7 @@ from server.config import TOKEN_LIFETIME
 from fastapi import Header
 from datetime import datetime, timezone
 import time
+from . import config
 
 PBKDF2_ITERATIONS = 200_000
 
@@ -84,3 +85,8 @@ def get_current_user(authorization: str | None = Header(default=None)) -> dict:
         raise AuthError("unauthenticated", "Session token is invalid or expired")
 
     return user
+# member 2:token lookup
+
+# member 2: token lookup used by sync.py for both protocols
+def user_for_token(token: str):
+    return validate_token(token)

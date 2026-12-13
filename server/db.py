@@ -11,17 +11,17 @@ from contextlib import closing
 class StoredMessage:
     """Internal representation of a persisted message row (uses JSON field names)."""
     seq: int
-    id: str          # Stored as `msg_id` in SQL Server
+    id: str          # Stored as `msg_id` in SQLite
     sender: int
     sender_name: str
     kind: str        # "dm" or "group"
     target: int
-    text: str        # Stored as `body` in SQL Server
+    text: str        # Stored as `body` in SQLite
     ts: int
 
 @dataclass(frozen=True)
 class InsertMessageResult:
-    """Result of inserting a message into SQL Server."""
+    """Result of inserting a message into SQLite."""
     is_new: bool     # True if newly inserted; False if duplicate (sender, msg_id)
     seq: int         # Global server-assigned sequence number (new or existing)
 
@@ -40,36 +40,41 @@ def insert_message(
     target: int,
     text: str,
     ts: int,
-    conn: Optional[pyodbc.Connection] = None,
+    conn: Optional[sqlite3.Connection] = None,
 ) -> InsertMessageResult:
-        db = conn or get_conn()
-        cursor = db.cursor()
-        try:
-            cursor.execute(
-                """
-                INSERT INTO messages (msg_id, sender, kind, target, body, ts)
-                OUTPUT INSERTED.seq
-                VALUES (?, ?, ?, ?, ?, ?)
-                """,
-                (msg_id, sender, kind, target, text, ts),
+    if conn is None:
+            with closing(connect()) as db:
+                return insert_message(
+                msg_id=msg_id,
+                sender=sender,
+                kind=kind,
+                target=target,
+                text=text,
+                ts=ts,
+                conn=db,
             )
-            seq = int(cursor.fetchone()[0])
-            db.commit()
-            return InsertMessageResult(is_new=True, seq=seq)
-        except pyodbc.IntegrityError:
-            db.rollback()
-            # Verify the IntegrityError came from UNIQUE (sender, msg_id) rather
-            # than a foreign key or CHECK constraint violation.
-            cursor.execute(
-                "SELECT seq FROM messages WHERE sender = ? AND msg_id = ?",
-                (sender, msg_id),
-            )
-            row = cursor.fetchone()
-            if row is not None:
-                return InsertMessageResult(is_new=False, seq=int(row[0]))
-            raise
-        finally:
-            cursor.close()
+    db = conn
+    try:
+        cursor = db.execute(
+            """
+            INSERT INTO messages (msg_id, sender, kind, target, body, ts)
+            VALUES (?, ?, ?, ?, ?, ?)
+            """,
+            (msg_id, sender, kind, target, text, ts),
+        )
+        db.commit()
+        return InsertMessageResult(is_new=True, seq=int(cursor.lastrowid))
+    except sqlite3.IntegrityError:
+        db.rollback()
+        # Verify the IntegrityError came from UNIQUE (sender, msg_id) rather
+        # than a foreign key or CHECK constraint violation.
+        row = db.execute(
+            "SELECT seq FROM messages WHERE sender = ? AND msg_id = ?",
+            (sender, msg_id),
+        ).fetchone()
+        if row is not None:
+            return InsertMessageResult(is_new=False, seq=int(row["seq"]))
+        raise
 
 # =============================================================================
 # MEMBER 3: functions for users, sessions, groups, group_members
@@ -233,3 +238,31 @@ def get_group_members(group_id):
         group_members = cur.execute(GET_GROUP_MEMBERS_QUERY,[group_id]).fetchall()
     member_ids = [row["user_id"] for row in group_members]
     return member_ids
+# member 2:replay query
+_MESSAGES_AFTER_SQL = """
+SELECT m.seq        AS seq,
+       m.msg_id     AS id,
+       m.sender     AS sender,
+       u.username   AS sender_name,
+       m.kind       AS kind,
+       m.target     AS target,
+       m.body       AS text,
+       m.ts         AS ts
+FROM messages AS m
+JOIN users    AS u ON u.id = m.sender
+WHERE m.seq > ?
+  AND (
+        (m.kind = 'dm' AND (m.sender = ? OR m.target = ?))
+     OR (m.kind = 'group' AND m.target IN (
+            SELECT group_id FROM group_members WHERE user_id = ?))
+      )
+ORDER BY m.seq ASC
+"""
+
+
+def messages_after(user_id: int, seq: int) -> list:
+    with closing(connect()) as con:
+        rows = con.execute(
+            _MESSAGES_AFTER_SQL, (seq, user_id, user_id, user_id)
+        ).fetchall()
+    return [dict(row) for row in rows]
