@@ -14,6 +14,37 @@ ws_json.py and sse_http.py both call the same functions. Frames are plain
 dicts placed in the connection's queue; each protocol's writer task turns
 them into bytes (JSON text frame for WS, `event:/id:/data:` lines for SSE).
 
+--------------------------------------------------------------------------
+THE NO-AWAIT INVARIANT  (guide section 4.9, contract section 6.6)
+--------------------------------------------------------------------------
+The server runs all connections on ONE thread (asyncio). Code between two
+`await` points cannot be interrupted by another connection's code.
+
+  * start_session() is a plain `def` with no `await`: "register the
+    connection" and "read the missed messages from the database" happen in
+    one uninterrupted step. A message committed by another phone is either
+    already in the database (so replay includes it) or will be committed
+    after we finish (so the router finds our connection in the registry and
+    delivers it live). It can never fall in between, so it can never be lost.
+
+  * The same rule applies on the send side: reliability.py must not `await`
+    between "commit to the database" and "enqueue deliver frames".
+
+If you ever add an `await` inside start_session, you reopen that gap.
+--------------------------------------------------------------------------
+
+Interfaces this module USES (checked against the team's real files):
+
+  registry.add(user_id, username, protocol) -> Connection   (Member 1)
+        Creates the connection with its own asyncio.Queue at `conn.queue`.
+  registry.remove(conn) -> bool                               (Member 1)
+        Removes only this connection; False if it was already removed.
+  registry.enqueue(conn, frame)                               (Member 1)
+        Non-blocking put into the connection's queue (no await).
+  db.messages_after(user_id, seq) -> list[dict]               (Member 2)
+  auth.user_for_token(token) -> {"id", "username"} | None     (Member 2/3)
+  metrics.record_connect(protocol) / record_disconnect(protocol)  (Member 4)
+  config.HELLO_TIMEOUT_SEC                                    (Member 1)
 """
 
 import asyncio
