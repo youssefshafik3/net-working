@@ -9,6 +9,7 @@ import server.db as db
 import server.auth as auth
 import server.routes_http as routes_http
 import server.metrics as metrics
+import server.protocols.sse_http as sse_http
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 CLIENT_DIR = BASE_DIR / "client"
@@ -57,7 +58,8 @@ async def validation_error_handler(request: Request, exc: RequestValidationError
 app.include_router(routes_http.router)
 
 # Member 1: WebSocket endpoint (/ws) -> add here when ready
-# Member 2: Protocol B SSE/HTTP router -> add here when ready
+# Member 4: Protocol B SSE/HTTP router
+app.include_router(sse_http.router)
 # Member 4 / Metrics: /api/stats router
 app.include_router(metrics.router)
 
