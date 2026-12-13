@@ -1,0 +1,235 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>CSEN 503 Real-Time Chat</title>
+  <link rel="stylesheet" href="/style.css" />
+</head>
+<body>
+  <!-- Member 2: live connection status banner -->
+  <div id="conn-banner" class="hidden"></div>
+
+  <!-- Toast for transient errors / notices -->
+  <div id="toast" class="toast hidden" role="alert"></div>
+
+  <!-- ===================================================================== -->
+  <!-- Auth Screen (Login / Register + Transport Selector)                   -->
+  <!-- ===================================================================== -->
+  <main id="auth-screen" class="auth-screen">
+    <section class="auth-card" aria-label="Authentication">
+      <div class="auth-header">
+        <div class="brand-badge" aria-hidden="true">503</div>
+        <h1>Net-Working Chat</h1>
+        <p class="auth-subtitle">Local real-time messaging over WebSocket &amp; HTTP+SSE</p>
+      </div>
+
+      <div class="auth-tabs" role="tablist">
+        <button type="button" id="tab-login" class="auth-tab active" role="tab" aria-selected="true">
+          Log In
+        </button>
+        <button type="button" id="tab-register" class="auth-tab" role="tab" aria-selected="false">
+          Register
+        </button>
+      </div>
+
+      <form id="auth-form" class="auth-form" novalidate>
+        <label class="field">
+          <span>Username</span>
+          <input
+            id="auth-username"
+            name="username"
+            type="text"
+            autocomplete="username"
+            minlength="3"
+            maxlength="20"
+            placeholder="3 to 20 characters"
+            required
+          />
+        </label>
+
+        <label class="field">
+          <span>Password</span>
+          <input
+            id="auth-password"
+            name="password"
+            type="password"
+            autocomplete="current-password"
+            minlength="4"
+            maxlength="128"
+            placeholder="At least 4 characters"
+            required
+          />
+        </label>
+
+        <fieldset class="transport-fieldset">
+          <legend>Transport Protocol</legend>
+          <div class="transport-options">
+            <label class="transport-option">
+              <input type="radio" name="transport" id="transport-ws" value="ws" checked />
+              <span class="transport-card">
+                <strong>WebSocket</strong>
+                <small>Protocol A (/ws)</small>
+              </span>
+            </label>
+            <label class="transport-option">
+              <input type="radio" name="transport" id="transport-sse" value="sse" />
+              <span class="transport-card">
+                <strong>HTTP + SSE</strong>
+                <small>Protocol B (/sse)</small>
+              </span>
+            </label>
+          </div>
+        </fieldset>
+
+        <p id="auth-feedback" class="auth-feedback hidden" role="alert"></p>
+
+        <button type="submit" id="auth-submit" class="btn btn-primary btn-block">
+          Log In
+        </button>
+      </form>
+
+      <div class="auth-footer">
+        <a href="/stats.html" class="stats-link" target="_blank" rel="noopener">
+          Open Live Server Stats
+        </a>
+      </div>
+    </section>
+  </main>
+
+  <!-- ===================================================================== -->
+  <!-- Chat Screen (Sidebar + Active Conversation)                           -->
+  <!-- ===================================================================== -->
+  <div id="chat-screen" class="chat-screen hidden">
+    <header class="topbar">
+      <div class="topbar-left">
+        <strong id="me-username" class="me-username"></strong>
+        <span id="protocol-badge" class="protocol-badge">WS</span>
+      </div>
+      <div class="topbar-actions">
+        <label class="protocol-switch-label" title="Switch transport protocol">
+          <span class="sr-only">Protocol</span>
+          <select id="topbar-transport" class="protocol-select">
+            <option value="ws">Protocol A: WS</option>
+            <option value="sse">Protocol B: SSE</option>
+          </select>
+        </label>
+        <a href="/stats.html" class="btn btn-ghost btn-sm" target="_blank" rel="noopener">Stats</a>
+        <button type="button" id="btn-refresh" class="btn btn-ghost btn-sm" title="Refresh contacts and groups">
+          Refresh
+        </button>
+        <button type="button" id="btn-logout" class="btn btn-danger-ghost btn-sm">
+          Log Out
+        </button>
+      </div>
+    </header>
+
+    <div class="chat-layout">
+      <!-- Sidebar: Direct Messages & Groups -->
+      <aside class="sidebar" aria-label="Conversations">
+        <div class="sidebar-section">
+          <div class="sidebar-heading">
+            <h2>Direct Messages</h2>
+            <span id="users-count" class="count-pill">0</span>
+          </div>
+          <ul id="users-list" class="conv-list"></ul>
+          <p id="users-empty" class="empty-hint hidden">No other users registered yet.</p>
+        </div>
+
+        <div class="sidebar-section">
+          <div class="sidebar-heading">
+            <h2>Groups</h2>
+            <button type="button" id="btn-new-group" class="btn btn-primary btn-xs">
+              + New Group
+            </button>
+          </div>
+          <ul id="groups-list" class="conv-list"></ul>
+          <p id="groups-empty" class="empty-hint hidden">No groups yet. Create one with 3+ members.</p>
+        </div>
+      </aside>
+
+      <!-- Active Conversation Pane -->
+      <section class="chat-pane" aria-label="Active chat">
+        <div id="chat-empty-state" class="chat-empty-state">
+          <div class="empty-state-box">
+            <h2>Select a chat</h2>
+            <p>Choose a user or group from the list to start messaging in real time.</p>
+          </div>
+        </div>
+
+        <div id="chat-active-view" class="chat-active-view hidden">
+          <div class="chat-header">
+            <button type="button" id="btn-back" class="btn btn-ghost btn-sm mobile-only">
+              &larr; Chats
+            </button>
+            <div class="chat-header-info">
+              <h2 id="chat-title"></h2>
+              <p id="chat-subtitle" class="chat-subtitle"></p>
+            </div>
+            <span id="chat-kind-pill" class="kind-pill"></span>
+          </div>
+
+          <div id="message-list" class="message-list" aria-live="polite"></div>
+
+          <form id="composer-form" class="composer" novalidate>
+            <div class="composer-input-wrap">
+              <textarea
+                id="message-input"
+                rows="1"
+                maxlength="2000"
+                placeholder="Type a message..."
+                aria-label="Message text"
+              ></textarea>
+              <span id="char-counter" class="char-counter">0 / 2000</span>
+            </div>
+            <button type="submit" id="btn-send" class="btn btn-primary btn-send">
+              Send
+            </button>
+          </form>
+        </div>
+      </section>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- Create Group Modal                                                    -->
+  <!-- ===================================================================== -->
+  <div id="group-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="group-modal-title">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h2 id="group-modal-title">Create Group</h2>
+        <button type="button" id="btn-close-modal" class="btn btn-ghost btn-sm" aria-label="Close">
+          &times;
+        </button>
+      </div>
+
+      <form id="group-form" class="modal-form" novalidate>
+        <label class="field">
+          <span>Group Name</span>
+          <input
+            id="group-name-input"
+            type="text"
+            maxlength="40"
+            placeholder="e.g. Project Team"
+            required
+          />
+        </label>
+
+        <div class="field">
+          <span>Members (select at least 2 others — 3 total including you)</span>
+          <div id="group-members-list" class="member-checklist"></div>
+        </div>
+
+        <p id="group-feedback" class="auth-feedback hidden" role="alert"></p>
+
+        <div class="modal-actions">
+          <button type="button" id="btn-cancel-group" class="btn btn-ghost">Cancel</button>
+          <button type="submit" id="btn-create-group" class="btn btn-primary">Create Group</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <script type="module" src="/js/app.js"></script>
+</body>
+</html>

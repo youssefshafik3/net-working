@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>CSEN 503 Live Server Statistics</title>
+  <link rel="stylesheet" href="/style.css" />
+</head>
+<body>
+  <main class="stats-page">
+    <header class="stats-header">
+      <div>
+        <h1>Live Server Statistics</h1>
+        <p class="auth-subtitle">Polling <code>GET /api/stats</code> every 1 second (no page reload)</p>
+      </div>
+      <div class="stats-meta">
+        <span id="stats-status" class="live-pill">Connecting...</span>
+        <span id="stats-updated" class="auth-subtitle"></span>
+        <a href="/" class="btn btn-ghost btn-sm">Open Chat</a>
+      </div>
+    </header>
+
+    <section class="stats-grid" aria-label="Server metrics">
+      <article class="stat-card">
+        <p class="stat-label">Active Connections</p>
+        <p id="stat-conn-total" class="stat-value">0</p>
+        <p id="stat-conn-breakdown" class="stat-sub">WS: 0 &middot; SSE: 0</p>
+      </article>
+
+      <article class="stat-card">
+        <p class="stat-label">Messages / sec (5s window)</p>
+        <p id="stat-msg-rate" class="stat-value">0.00</p>
+        <p id="stat-msg-total" class="stat-sub">Total stored: 0</p>
+      </article>
+
+      <article class="stat-card">
+        <p class="stat-label">Throughput In</p>
+        <p id="stat-bytes-in" class="stat-value">0 B/s</p>
+        <p class="stat-sub">Incoming frames &amp; POSTs</p>
+      </article>
+
+      <article class="stat-card">
+        <p class="stat-label">Throughput Out</p>
+        <p id="stat-bytes-out" class="stat-value">0 B/s</p>
+        <p class="stat-sub">Delivered frames &amp; acks</p>
+      </article>
+
+      <article class="stat-card">
+        <p class="stat-label">Server Uptime</p>
+        <p id="stat-uptime" class="stat-value">00:00:00</p>
+        <p id="stat-uptime-sec" class="stat-sub">0.00 s</p>
+      </article>
+    </section>
+
+    <section class="stats-panel" aria-label="Recent throughput history">
+      <h2>Messages / sec — Last 30 Seconds</h2>
+      <div id="sparkline" class="sparkline-bars" role="img" aria-label="Messages per second history"></div>
+    </section>
+  </main>
+
+  <script type="module" src="/js/stats.js"></script>
+</body>
+</html>
