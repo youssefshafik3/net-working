@@ -105,12 +105,6 @@ class LoginResponse(BaseModel):
     token: str
     user_id: int
     username: str
-class UserSummary(BaseModel):
-    id: int
-    username: str
-    online: bool
-class UsersListResponse(BaseModel):
-    users: list[UserSummary]
 class CreateGroupRequest(BaseModel):
     name: str
     member_ids: list[int] = Field(default_factory=list)
