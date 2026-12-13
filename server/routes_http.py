@@ -2,7 +2,7 @@ from fastapi import APIRouter, status, Depends
 from fastapi.responses import JSONResponse
 import server.db as db
 import server.auth as auth
-import server.registry as reg
+from server.registry import registry as reg
 from server.config import MIN_USERNAME_LENGTH, MAX_USERNAME_LENGTH, MIN_PASS_LENGTH, MAX_PASS_LENGTH
 from server.models import RegisterRequest, LoginRequest, CreateGroupRequest
 

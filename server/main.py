@@ -5,7 +5,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 from server.protocols import ws_json
-from server import routes_users
+
 
 import server.db as db
 import server.auth as auth
@@ -60,7 +60,7 @@ app.include_router(routes_http.router)
 
 # Member 1: Protocol A WebSocket (/ws) and GET /api/users
 app.include_router(ws_json.router)
-app.include_router(routes_users.router)
+
 
 # Member 2: Protocol B SSE/HTTP router -> add here when ready
 # Member 4 / Metrics: /api/stats router
