@@ -238,3 +238,31 @@ def get_group_members(group_id):
         group_members = cur.execute(GET_GROUP_MEMBERS_QUERY,[group_id]).fetchall()
     member_ids = [row["user_id"] for row in group_members]
     return member_ids
+# member 2
+_MESSAGES_AFTER_SQL = """
+SELECT m.seq        AS seq,
+       m.msg_id     AS id,
+       m.sender     AS sender,
+       u.username   AS sender_name,
+       m.kind       AS kind,
+       m.target     AS target,
+       m.body       AS text,
+       m.ts         AS ts
+FROM messages AS m
+JOIN users    AS u ON u.id = m.sender
+WHERE m.seq > ?
+  AND (
+        (m.kind = 'dm' AND (m.sender = ? OR m.target = ?))
+     OR (m.kind = 'group' AND m.target IN (
+            SELECT group_id FROM group_members WHERE user_id = ?))
+      )
+ORDER BY m.seq ASC
+"""
+
+
+def messages_after(user_id: int, seq: int) -> list:
+    cur = get_conn().execute(
+        _MESSAGES_AFTER_SQL, (seq, user_id, user_id, user_id)
+    )
+    columns = [description[0] for description in cur.description]
+    return [dict(zip(columns, row)) for row in cur.fetchall()]

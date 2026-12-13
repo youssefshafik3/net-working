@@ -1,3 +1,7 @@
+"""
+connection lifecycle and synchronisation
+This module owns three things, for both protocols (WebSocket and SSE): HELLO, REPLAY and CLEANUP
+"""
 import asyncio
 import json
 import logging
@@ -23,10 +27,7 @@ class SyncError(Exception):
         self.message = message
 
 
-# --------------------------------------------------------------------------
-# 1. HELLO
-# --------------------------------------------------------------------------
-
+#hello
 def _is_valid_seq(value) -> bool:
     """True for a non-negative integer. bool is excluded on purpose, because
     in Python True is an int and would otherwise sneak through as 1."""
@@ -106,9 +107,7 @@ def resolve_last_seq(url_value, last_event_id_header) -> int:
     return 0
 
 
-# --------------------------------------------------------------------------
-# 2. REGISTER + REPLAY  (atomic: no await in this function)
-# --------------------------------------------------------------------------
+#register+replay
 
 def start_session(user: dict, last_seq: int, protocol: str):
     """Register a connection and queue hello_ok, the replay, and sync_done.
@@ -149,9 +148,7 @@ def start_session(user: dict, last_seq: int, protocol: str):
     return conn
 
 
-# --------------------------------------------------------------------------
-# 3. CLEANUP
-# --------------------------------------------------------------------------
+#cleanup
 
 def end_session(conn) -> None:
     """Remove ONE connection. Safe to call more than once.

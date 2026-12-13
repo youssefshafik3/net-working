@@ -52,3 +52,5 @@ CREATE TABLE IF NOT EXISTS messages (
     UNIQUE (sender, msg_id),
     FOREIGN KEY (sender) REFERENCES users(id)
 );
+-- member 2
+CREATE INDEX IF NOT EXISTS idx_messages_kind_target_seq ON messages(kind, target, seq);
